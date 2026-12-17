@@ -1,0 +1,89 @@
+name: Local PR build
+run-name: "Local build ${{ github.ref_name }} @ ${{ github.sha }}"
+
+# 只编译并打包 7z 供本机测试；不生成安装器、不创建 Release、不上传任何镜像。
+on:
+  push:
+    branches:
+      - 'local/**'
+
+permissions:
+  contents: read
+
+env:
+  BGI_VERSION: 0.68.1-alpha.4070
+
+jobs:
+  build_web_map_editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: huiyadanli/bettergi-map
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+      - run: npm install
+      - run: npm run build:single
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web_map_editor
+          path: dist/
+
+  build_web_scripts_list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: zaodonganqi/bettergi-script-web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+      - run: npm install
+      - run: npm run build:single
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web_scripts_list
+          path: dist/
+
+  build_dist:
+    runs-on: windows-latest
+    needs: [build_web_map_editor, build_web_scripts_list]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+      - name: Set csproj version
+        run: |
+          (Get-Content BetterGenshinImpact/BetterGenshinImpact.csproj) -replace '<Version>.*</Version>', "<Version>$env:BGI_VERSION</Version>" | Set-Content BetterGenshinImpact/BetterGenshinImpact.csproj
+      - name: Build application
+        run: |
+          dotnet --version
+          dotnet publish BetterGenshinImpact/BetterGenshinImpact.csproj -c Release -p:PublishProfile=FolderProfile -p:Version=$env:BGI_VERSION -warnaserror:NETSDK1236
+      - name: Clear and move files
+        run: |
+          $sourceDir = ".\BetterGenshinImpact\bin\x64\Release\net10.0-windows10.0.22621.0\publish\win-x64"
+          Get-ChildItem -Path $sourceDir -Recurse -Filter "*.lib" | Remove-Item -Force
+          Get-ChildItem -Path $sourceDir -Recurse -Filter "*ffmpeg*.dll" | Remove-Item -Force
+          Get-ChildItem -Path $sourceDir -Recurse -Filter "*.pdb" | Remove-Item -Force
+          New-Item -Path "dist/BetterGI" -ItemType Directory
+          xcopy "$sourceDir\*" ".\dist\BetterGI\" /E /H /I /Y
+      - uses: actions/download-artifact@v4
+        with:
+          name: web_map_editor
+          path: dist/BetterGI/Assets/Map/Editor
+      - uses: actions/download-artifact@v4
+        with:
+          name: web_scripts_list
+          path: dist/BetterGI/Assets/Web/ScriptRepo
+      - name: Generate archive
+        run: |
+          cd dist
+          7z a "BetterGI_v$env:BGI_VERSION.7z" BetterGI -t7z -mx=5 -mf=BCJ2 -r -y
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BetterGI_7z
+          path: dist/BetterGI_*.7z
