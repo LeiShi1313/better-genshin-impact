@@ -16602,6 +16602,26 @@
           ]
         },
         {
+          "id": 990001,
+          "type": "TeleportWaypoint",
+          "name": "传送锚点",
+          "country": "至冬",
+          "areas": [
+            "新基捷城",
+            "贝洛沃迪港"
+          ],
+          "position": [
+            8618.2,
+            0,
+            2936.6
+          ],
+          "tranPosition": [
+            8619.4,
+            0,
+            2917.5
+          ]
+        },
+        {
           "id": 2354,
           "type": "TeleportWaypoint",
           "name": "传送锚点",

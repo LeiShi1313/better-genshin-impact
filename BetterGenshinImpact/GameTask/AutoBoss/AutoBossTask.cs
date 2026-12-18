@@ -46,7 +46,7 @@ namespace BetterGenshinImpact.GameTask.AutoBoss;
 /// </summary>
 [SoloTaskInfo(TaskId, "自动首领讨伐", Group = "树脂与战斗", Order = 220)]
 [SoloTaskSettingsView(typeof(AutoBossSettingsView), typeof(AutoBossSettingsViewModel))]
-public class AutoBossTask : ISoloTask<AutoBossParam, ResinClaimData>
+public partial class AutoBossTask : ISoloTask<AutoBossParam, ResinClaimData>
 {
     /// <summary>本任务支持的树脂使用方式、种类、档位及默认设置。</summary>
     public static ResinUsageCapability ResinCapability => ResinCapabilities.Boss;
@@ -1203,7 +1203,8 @@ public class AutoBossTask : ISoloTask<AutoBossParam, ResinClaimData>
     }
 
     /// <summary>
-    /// 按 Boss 类型执行前往路线，特殊 Boss 使用强制传送加键鼠宏路线。
+    /// 按 Boss 类型执行前往路线，特殊 Boss 使用强制传送加键鼠宏路线；
+    /// 支持冒险之证传送的 Boss 先走冒险之证，失败时回退到路线文件的坐标传送。
     /// </summary>
     private async Task NavigateToBoss()
     {
@@ -1212,6 +1213,11 @@ public class AutoBossTask : ISoloTask<AutoBossParam, ResinClaimData>
         {
             await RunPathingFile($"{_taskParam.BossName}强制传送.json");
             await RunKeyMouseFile($"{_taskParam.BossName}键鼠前往.json");
+            return;
+        }
+
+        if (AutoBossData.IsHandbookTeleportBoss(_taskParam.BossName) && await TryNavigateByHandbook())
+        {
             return;
         }
 

@@ -1,0 +1,44 @@
+{
+  "info": {
+    "authors": [],
+    "bgi_version": "0.68.1",
+    "description": "冒险之证「传送并追踪」的落点即本路线传送点",
+    "enable_monster_loot_split": false,
+    "last_modified_time": 1797587312185,
+    "map_match_method": "TemplateMatch",
+    "map_name": "Teyvat",
+    "name": "嵌合海盘兽前往",
+    "tags": [],
+    "type": "collect",
+    "version": "1.0"
+  },
+  "positions": [
+    {
+      "action": "",
+      "action_params": "",
+      "id": 1,
+      "move_mode": "walk",
+      "type": "teleport",
+      "x": 2917.5,
+      "y": 8619.4
+    },
+    {
+      "action": "",
+      "action_params": "",
+      "id": 2,
+      "move_mode": "run",
+      "type": "path",
+      "x": 2877.9,
+      "y": 8601.3
+    },
+    {
+      "action": "",
+      "action_params": "",
+      "id": 3,
+      "move_mode": "run",
+      "type": "path",
+      "x": 2866.0,
+      "y": 8596.0
+    }
+  ]
+}

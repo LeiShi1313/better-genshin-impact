@@ -23,7 +23,7 @@ public static class AutoBossData
             ["枫丹"] = ["歌裴莉娅的葬送", "科培琉司的劫罚", "实验性场力发生装置", "魔像督军", "千年珍珠骏麟", "水形幻人", "铁甲熔火帝皇"],
             ["纳塔"] = ["金焰绒翼龙暴君", "灵觉隐修的迷者", "秘源机兵·构型械", "秘源机兵·统御械", "熔岩辉龙像", "深邃摹结株", "贪食匿叶龙山王"],
             ["挪德卡莱"] = ["蕴光月守宫", "深黯魇语之主", "超重型陆巡舰·机动战垒", "霜夜巡天灵主", "蕴光月幻蝶", "重拳出击鸭"],
-            ["至冬"] = ["不灭衍生造物", "嵌合翼骏狮", "游雪的护刃", "浪涛锚定者"]
+            ["至冬"] = ["不灭衍生造物", "嵌合翼骏狮", "游雪的护刃", "浪涛锚定者", "嵌合海盘兽"]
         };
 
     /// <summary>
@@ -51,6 +51,15 @@ public static class AutoBossData
     [
         "蕴光月守宫",
         "超重型陆巡舰·机动战垒"
+    ];
+
+    /// <summary>
+    /// 优先经冒险之证「讨伐」页传送的 Boss：已确认冒险之证的落点就是路线文件的传送点。
+    /// 传送失败或落点不符时回退到路线文件的坐标传送。
+    /// </summary>
+    public static readonly HashSet<string> HandbookTeleportBosses =
+    [
+        "嵌合海盘兽"
     ];
 
     /// <summary>
@@ -89,6 +98,16 @@ public static class AutoBossData
     public static bool IsNoPathingSupportBoss(string bossName)
     {
         return NoPathingSupportBosses.Contains(bossName);
+    }
+
+    /// <summary>
+    /// 判断 Boss 是否优先使用冒险之证传送。
+    /// </summary>
+    /// <param name="bossName">Boss 名称。</param>
+    /// <returns>优先经冒险之证传送时返回 true。</returns>
+    public static bool IsHandbookTeleportBoss(string bossName)
+    {
+        return HandbookTeleportBosses.Contains(bossName);
     }
 
     /// <summary>
