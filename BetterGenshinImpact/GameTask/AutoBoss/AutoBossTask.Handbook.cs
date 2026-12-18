@@ -26,6 +26,9 @@ public partial class AutoBossTask
     /// <summary>冒险之证传送落点与路线文件传送点之间允许的最大距离（游戏坐标）。</summary>
     private const double HandbookLandingTolerance = 60;
 
+    /// <summary>冒险之证传送整套流程最多尝试的次数，之后才回退到坐标路线。</summary>
+    private const int HandbookTeleportAttempts = 2;
+
     /// <summary>讨伐列表里每个首领图标下方的等级标签，用它定位图标。</summary>
     private static readonly Regex HandbookLevelLabelRegex = new(@"^Lv\.?\s*\d+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -85,11 +88,36 @@ public partial class AutoBossTask
     }
 
     /// <summary>
+    /// 经冒险之证传送到首领附近；界面偶尔不响应点击，整套流程失败时重试一次。
+    /// </summary>
+    /// <param name="bossName">首领名称。</param>
+    /// <returns>成功返回 null，失败返回最后一次的原因。</returns>
+    private async Task<string?> TeleportByHandbook(string bossName)
+    {
+        string? failure = null;
+        for (var attempt = 1; attempt <= HandbookTeleportAttempts; attempt++)
+        {
+            failure = await TeleportByHandbookOnce(bossName);
+            if (failure == null)
+            {
+                return null;
+            }
+
+            if (attempt < HandbookTeleportAttempts)
+            {
+                _logger.LogInformation("{Name}：冒险之证传送第 {Attempt} 次未成功（{Reason}），重试", TaskName, attempt, failure);
+            }
+        }
+
+        return failure;
+    }
+
+    /// <summary>
     /// 打开冒险之证「讨伐」页，筛选首领并选中目标，点击「前往」后在地图面板上「传送并追踪」。
     /// </summary>
     /// <param name="bossName">首领名称。</param>
     /// <returns>成功返回 null，失败返回原因。</returns>
-    private async Task<string?> TeleportByHandbook(string bossName)
+    private async Task<string?> TeleportByHandbookOnce(string bossName)
     {
         await _returnMainUiTask.Start(_ct);
         await _runtime.Delay(500, _ct);
@@ -119,39 +147,68 @@ public partial class AutoBossTask
             return $"讨伐列表里没有找到 {bossName}";
         }
 
-        // 右页按钮：已在追踪时先点一次取消，再点「前往」打开地图。
-        var navigated = false;
+        // 右页按钮：已在追踪时先点一次取消，再点「前往」打开地图面板；点击没有生效时重新读按钮再点。
+        var panelOpened = false;
         var buttonText = string.Empty;
-        for (var i = 0; i < 5 && !navigated; i++)
+        for (var i = 0; i < 6 && !panelOpened; i++)
         {
             buttonText = string.Concat(ReadHandbookTexts(1300, 805, 300, 75).Select(t => t.Text));
             if (buttonText.Contains("停止追踪", StringComparison.Ordinal))
             {
                 _runtime.GameRegion1080PPosClick(1442, 842);
-                await _runtime.Delay(1200, _ct);
+                await _runtime.Delay(1500, _ct);
             }
             else if (buttonText.Contains("前往", StringComparison.Ordinal))
             {
+                // 取消追踪后列表可能重排，点「前往」前再确认右页仍是目标首领。
+                if (!IsHandbookBossSelected(bossName))
+                {
+                    return $"点击「前往」前右页已不是 {bossName}";
+                }
+
                 _runtime.GameRegion1080PPosClick(1442, 842);
-                navigated = true;
+                panelOpened = await WaitHandbookMapPanel(bossName, 8);
             }
             else
+            {
+                // 读不到按钮文字时，可能上一次点击已经打开了地图面板。
+                panelOpened = await WaitHandbookMapPanel(bossName, 1);
+            }
+        }
+
+        if (!panelOpened)
+        {
+            return $"没有打开 {bossName} 的地图面板（详情页按钮：{buttonText}）";
+        }
+
+        // 地图右侧面板底部按钮：传送到最近的锚点并追踪首领。
+        var teleportButton = new HandbookText(string.Empty, 0, 0);
+        var panelButtonText = string.Empty;
+        for (var i = 0; i < 6 && teleportButton.Text.Length == 0; i++)
+        {
+            var texts = ReadHandbookTexts(1440, 970, 470, 75);
+            panelButtonText = string.Concat(texts.Select(t => t.Text));
+            foreach (var text in texts)
+            {
+                if (text.Text.Contains("传送", StringComparison.Ordinal))
+                {
+                    teleportButton = text;
+                    break;
+                }
+            }
+
+            if (teleportButton.Text.Length == 0)
             {
                 await _runtime.Delay(500, _ct);
             }
         }
 
-        if (!navigated)
+        if (teleportButton.Text.Length == 0)
         {
-            return $"首领详情页没有「前往」按钮（{buttonText}）";
+            return $"地图面板上没有「传送并追踪」（按钮：{panelButtonText}）";
         }
 
-        // 地图右侧面板底部按钮：传送到最近的锚点并追踪首领。
-        await _runtime.Delay(2000, _ct);
-        if (!await ClickHandbookText("传送并追踪", 1440, 970, 470, 75, 10))
-        {
-            return "地图面板上没有「传送并追踪」";
-        }
+        _runtime.GameRegion1080PPosClick(teleportButton.X, teleportButton.Y);
 
         // 等待传送加载结束回到主界面。
         await _runtime.Delay(2500, _ct);
@@ -169,6 +226,39 @@ public partial class AutoBossTask
         }
 
         return "传送后没有回到主界面";
+    }
+
+    /// <summary>
+    /// 判断冒险之证右页标题是否为目标首领。
+    /// </summary>
+    /// <param name="bossName">首领名称。</param>
+    /// <returns>右页显示的是目标首领时返回 true。</returns>
+    private bool IsHandbookBossSelected(string bossName)
+    {
+        var title = NormalizeHandbookName(string.Concat(ReadHandbookTexts(1040, 250, 500, 60).Select(t => t.Text)));
+        return title == NormalizeHandbookName(bossName);
+    }
+
+    /// <summary>
+    /// 等待大地图右侧出现目标首领的信息面板（面板标题含首领名称）。
+    /// </summary>
+    /// <param name="bossName">首领名称。</param>
+    /// <param name="retryTimes">最多识别次数，每次间隔 500 毫秒。</param>
+    /// <returns>面板已出现返回 true。</returns>
+    private async Task<bool> WaitHandbookMapPanel(string bossName, int retryTimes)
+    {
+        var targetName = NormalizeHandbookName(bossName);
+        for (var i = 0; i < retryTimes; i++)
+        {
+            await _runtime.Delay(500, _ct);
+            var header = NormalizeHandbookName(string.Concat(ReadHandbookTexts(1440, 5, 420, 65).Select(t => t.Text)));
+            if (header.Contains(targetName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
